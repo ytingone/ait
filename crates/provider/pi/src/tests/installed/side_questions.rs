@@ -189,6 +189,18 @@ async fn installed_pi_side_questions_isolate_context_and_leave_no_native_state()
     assert_eq!(second.latest_turn().answer, "SIDE-ANSWER-2");
     runner.close_side().await.unwrap();
 
+    // The follow-up reaps the first task, so its marker cleanup can outlive close_side.
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            let mut entries = tokio::fs::read_dir(&spec.directory).await.unwrap();
+            if entries.next_entry().await.unwrap().is_none() {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("the side-question directory still contains files after both turns settled");
+
     let requests = requests.lock().unwrap();
     assert_eq!(requests.len(), 2);
     for request in requests.iter() {
@@ -205,5 +217,4 @@ async fn installed_pi_side_questions_isolate_context_and_leave_no_native_state()
     // No native session, no project extension, no copied configuration.
     assert!(!native.join("sessions").exists());
     assert!(!project.join("extension-executed").exists());
-    assert!(!root.join("btw").exists());
 }
